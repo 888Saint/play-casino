@@ -64,6 +64,7 @@
   .slot { width: 64px; height: 72px; display: grid; place-items: center; background: #0f1115; border: 1px solid var(--line); border-radius: 10px; }
   .history { font-size: .85rem; color: var(--muted); max-height: 140px; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
   .history li { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  button.quick { padding: 10px 10px; min-width: 44px; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .85rem; }
   .stats div { background: #0f1115; border-radius: 8px; padding: 8px; text-align: center; }
   .stats strong { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
@@ -83,6 +84,11 @@
     <div class="row" style="margin-top:12px">
       <label for="bet">Bet</label>
       <input id="bet" type="number" min="1" step="1" value="10" inputmode="numeric">
+      <button class="secondary quick" id="bet-half" type="button">½</button>
+      <button class="secondary quick" id="bet-double" type="button">2x</button>
+      <button class="secondary quick" id="bet-min" type="button">Min</button>
+      <button class="secondary quick" id="bet-max" type="button">Max</button>
+      <button class="secondary" id="sound-toggle" type="button" aria-pressed="false">Sound: on</button>
       <button class="secondary" id="reset" type="button">Reset chips</button>
     </div>
     <div class="stats" style="margin-top:12px">
@@ -179,6 +185,48 @@
     ["coin-play", "dice-play", "slots-play"].forEach(function (id) { $(id).disabled = !canPlay; });
   }
 
+  // Sound: short tones made with the Web Audio API (no audio files needed).
+  var SOUND_KEY = "play-casino-sound-v1";
+  var soundOn = true;
+  try { soundOn = localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) {}
+  var audioCtx = null;
+
+  function tone(freq, startAt, duration) {
+    var ctx = audioCtx;
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.15, startAt + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(startAt + duration);
+  }
+
+  function playSound(won) {
+    if (!soundOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var now = audioCtx.currentTime;
+      if (won) { tone(523, now, 0.12); tone(784, now + 0.12, 0.18); }
+      else { tone(220, now, 0.25); }
+    } catch (e) { /* audio unsupported: stay silent */ }
+  }
+
+  function updateSoundButton() {
+    var b = $("sound-toggle");
+    b.textContent = "Sound: " + (soundOn ? "on" : "off");
+    b.setAttribute("aria-pressed", soundOn ? "false" : "true");
+  }
+
+  $("sound-toggle").addEventListener("click", function () {
+    soundOn = !soundOn;
+    try { localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); } catch (e) {}
+    updateSoundButton();
+  });
+
   // Settles a round. Returns the net chip change for the round.
   function settle(game, bet, payoutMultiplier, detail, outcomeText) {
     var won = payoutMultiplier > 0;
@@ -190,6 +238,7 @@
     state.history.unshift(game + ": " + detail + " (" + (change >= 0 ? "+" : "") + change + ")");
     save();
     render();
+    playSound(won);
     var result = $(game.toLowerCase() + "-result");
     if (result) {
       result.textContent = outcomeText;
@@ -264,7 +313,18 @@
     ["coin-result", "dice-result", "slots-result"].forEach(function (id) { $(id).textContent = ""; });
   });
 
+  function setBet(value) {
+    $("bet").value = Math.max(1, Math.min(state.chips, Math.floor(value)));
+    validBet();
+  }
+
+  $("bet-half").addEventListener("click", function () { setBet((getBet() || 1) / 2); });
+  $("bet-double").addEventListener("click", function () { setBet((getBet() || 1) * 2); });
+  $("bet-min").addEventListener("click", function () { setBet(1); });
+  $("bet-max").addEventListener("click", function () { setBet(state.chips); });
+
   $("bet").addEventListener("input", validBet);
+  updateSoundButton();
   render();
 })();
 </script>
