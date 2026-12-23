@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Casino (Virtual Chips)</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --fg: #f2f2f2;
+    --muted: #9aa0ab;
+    --accent: #f5c542;
+    --good: #35c27a;
+    --bad: #e5534b;
+    --line: #2a2e38;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    padding: 16px;
+    min-height: 100vh;
+  }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .note { color: var(--muted); font-size: .85rem; margin: 0; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .balance { font-size: 1.8rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  label { font-size: .85rem; color: var(--muted); }
+  input, select, button {
+    font: inherit;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #0f1115;
+    color: var(--fg);
+    padding: 10px 12px;
+  }
+  input { width: 120px; }
+  button {
+    cursor: pointer;
+    background: var(--accent);
+    color: #111;
+    border: none;
+    font-weight: 600;
+  }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .result { min-height: 1.4em; font-weight: 600; }
+  .win { color: var(--good); }
+  .lose { color: var(--bad); }
+  .game-title { font-weight: 600; margin: 0 0 8px; }
+  .dice { display: flex; gap: 12px; font-size: 2.5rem; justify-content: center; padding: 12px 0; }
+  .slots { display: flex; gap: 10px; font-size: 2.5rem; justify-content: center; padding: 12px 0; }
+  .slot { width: 64px; height: 72px; display: grid; place-items: center; background: #0f1115; border: 1px solid var(--line); border-radius: 10px; }
+  .history { font-size: .85rem; color: var(--muted); max-height: 140px; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+  .history li { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .85rem; }
+  .stats div { background: #0f1115; border-radius: 8px; padding: 8px; text-align: center; }
+  .stats strong { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  @media (max-width: 420px) { .stats { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Play Casino</h1>
+    <p class="note">Virtual chips only. No real money is wagered, deposited or won.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="bank-title">
+    <h2 id="bank-title" class="game-title">Your chips</h2>
+    <div class="balance" id="balance" aria-live="polite">1000</div>
+    <div class="row" style="margin-top:12px">
+      <label for="bet">Bet</label>
+      <input id="bet" type="number" min="1" step="1" value="10" inputmode="numeric">
+      <button class="secondary" id="reset" type="button">Reset chips</button>
+    </div>
+    <div class="stats" style="margin-top:12px">
+      <div>Rounds<strong id="rounds">0</strong></div>
+      <div>Wins<strong id="wins">0</strong></div>
+      <div>Net<strong id="net">0</strong></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="coin-title">
+    <h2 id="coin-title" class="game-title">Coin flip (pays 2x)</h2>
+    <div class="row">
+      <select id="coin-pick" aria-label="Pick heads or tails">
+        <option value="heads">Heads</option>
+        <option value="tails">Tails</option>
+      </select>
+      <button id="coin-play" type="button">Flip</button>
+    </div>
+    <div class="dice" id="coin-face" aria-hidden="true">🪙</div>
+    <p class="result" id="coin-result" role="status"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="dice-title">
+    <h2 id="dice-title" class="game-title">Dice (roll 8+ to win, pays 2x)</h2>
+    <div class="dice" id="dice-face" aria-hidden="true">🎲</div>
+    <div class="row">
+      <button id="dice-play" type="button">Roll</button>
+    </div>
+    <p class="result" id="dice-result" role="status"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="slots-title">
+    <h2 id="slots-title" class="game-title">Slots (three matching pays 5x, two matching pays 2x)</h2>
+    <div class="slots" id="slots" aria-hidden="true">
+      <div class="slot">🍒</div><div class="slot">🍋</div><div class="slot">🔔</div>
+    </div>
+    <div class="row">
+      <button id="slots-play" type="button">Spin</button>
+    </div>
+    <p class="result" id="slots-result" role="status"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="hist-title">
+    <h2 id="hist-title" class="game-title">Recent rounds</h2>
+    <ul class="history" id="history"><li>No rounds yet.</li></ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  var START_CHIPS = 1000;
+  var SAVE_KEY = "play-casino-state-v1";
+  var SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "7️⃣"];
+
+  var state = { chips: START_CHIPS, rounds: 0, wins: 0, net: 0, history: [] };
+
+  try {
+    var saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if (saved && typeof saved.chips === "number") state = saved;
+  } catch (e) { /* storage unavailable: keep in-memory state */ }
+
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function getBet() {
+    var bet = Math.floor(Number($("bet").value));
+    if (!bet || bet < 1) return null;
+    return bet;
+  }
+
+  function render() {
+    $("balance").textContent = state.chips;
+    $("rounds").textContent = state.rounds;
+    $("wins").textContent = state.wins;
+    var net = $("net");
+    net.textContent = (state.net >= 0 ? "+" : "") + state.net;
+    net.style.color = state.net >= 0 ? "var(--good)" : "var(--bad)";
+    var list = $("history");
+    list.innerHTML = "";
+    if (!state.history.length) {
+      var li = document.createElement("li");
+      li.textContent = "No rounds yet.";
+      list.appendChild(li);
+    }
+    state.history.slice(0, 20).forEach(function (h) {
+      var li = document.createElement("li");
+      li.textContent = h;
+      list.appendChild(li);
+    });
+    var canPlay = state.chips > 0;
+    ["coin-play", "dice-play", "slots-play"].forEach(function (id) { $(id).disabled = !canPlay; });
+  }
+
+  // Settles a round. Returns the net chip change for the round.
+  function settle(game, bet, payoutMultiplier, detail, outcomeText) {
+    var won = payoutMultiplier > 0;
+    var change = won ? bet * payoutMultiplier - bet : -bet;
+    state.chips += change;
+    state.rounds += 1;
+    if (won) state.wins += 1;
+    state.net += change;
+    state.history.unshift(game + ": " + detail + " (" + (change >= 0 ? "+" : "") + change + ")");
+    save();
+    render();
+    var result = $(game.toLowerCase() + "-result");
+    if (result) {
+      result.textContent = outcomeText;
+      result.className = "result " + (won ? "win" : "lose");
+    }
+    return change;
+  }
+
+  function showBetError(msg) {
+    var el = $("bet");
+    el.setAttribute("aria-invalid", "true");
+    el.title = msg;
+  }
+
+  function clearBetError() {
+    var el = $("bet");
+    el.removeAttribute("aria-invalid");
+    el.title = "";
+  }
+
+  function validBet() {
+    var bet = getBet();
+    if (bet === null) { showBetError("Bet must be a whole number of at least 1"); return null; }
+    if (bet > state.chips) { showBetError("Bet is more than your chips"); return null; }
+    clearBetError();
+    return bet;
+  }
+
+  $("coin-play").addEventListener("click", function () {
+    var bet = validBet();
+    if (bet === null) return;
+    var pick = $("coin-pick").value;
+    var face = Math.random() < 0.5 ? "heads" : "tails";
+    $("coin-face").textContent = face === "heads" ? "🪙 Heads" : "🪙 Tails";
+    var won = pick === face;
+    settle("Coin", bet, won ? 2 : 0,
+      "picked " + pick + ", got " + face,
+      won ? "You won " + bet + " chips!" : "Lost " + bet + " chips. It was " + face + ".");
+  });
+
+  $("dice-play").addEventListener("click", function () {
+    var bet = validBet();
+    if (bet === null) return;
+    var roll = 1 + Math.floor(Math.random() * 12);
+    $("dice-face").textContent = "🎲 " + roll;
+    var won = roll >= 8;
+    settle("Dice", bet, won ? 2 : 0,
+      "rolled " + roll,
+      won ? "Rolled " + roll + ". You won " + bet + " chips!" : "Rolled " + roll + ". Lost " + bet + " chips.");
+  });
+
+  $("slots-play").addEventListener("click", function () {
+    var bet = validBet();
+    if (bet === null) return;
+    var reels = [0, 1, 2].map(function () { return SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)]; });
+    var slotEls = document.querySelectorAll("#slots .slot");
+    reels.forEach(function (s, i) { slotEls[i].textContent = s; });
+    var mult = 0;
+    if (reels[0] === reels[1] && reels[1] === reels[2]) mult = 5;
+    else if (reels[0] === reels[1] || reels[1] === reels[2] || reels[0] === reels[2]) mult = 2;
+    settle("Slots", bet, mult,
+      reels.join(" "),
+      mult === 5 ? "Jackpot! You won " + (bet * 5) + " chips." :
+      mult === 2 ? "Two matching. You won " + (bet * 2) + " chips." :
+      "No match. Lost " + bet + " chips.");
+  });
+
+  $("reset").addEventListener("click", function () {
+    state = { chips: START_CHIPS, rounds: 0, wins: 0, net: 0, history: [] };
+    save();
+    render();
+    ["coin-result", "dice-result", "slots-result"].forEach(function (id) { $(id).textContent = ""; });
+  });
+
+  $("bet").addEventListener("input", validBet);
+  render();
+})();
+</script>
+</body>
+</html>
